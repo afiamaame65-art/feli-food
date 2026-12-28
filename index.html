@@ -1816,7 +1816,7 @@
     location.hostname === "localhost" ||
     location.hostname === "127.0.0.1"
         ? "http://127.0.0.1:3000"
-        : location.hostname === "testing.felifoodgh.com"
+        : (location.hostname === "testing.felifoodgh.com" || location.hostname === "feli-food-testing-web.onrender.com")
             ? "https://feli-food-testing-api.onrender.com"
             : "https://feli-food.onrender.com";
 window.showManagerMenu = async function() {
@@ -4592,7 +4592,7 @@ const isLocalEmulator =
   location.hostname === "localhost";
 
 const isTesting =
-  location.hostname === "testing.felifoodgh.com";
+  (location.hostname === "testing.felifoodgh.com" || location.hostname === "feli-food-testing-web.onrender.com");
 const API_BASE_URL = isLocalEmulator
   ? "http://127.0.0.1:3000"
   : isTesting
@@ -8815,7 +8815,7 @@ window.adminSendNotification = async function () {
 <script>
   if (
     "serviceWorker" in navigator &&
-    location.hostname !== "testing.felifoodgh.com"
+    location.hostname !== "testing.felifoodgh.com" && location.hostname !== "feli-food-testing-web.onrender.com"
 ) {
   window.addEventListener("load", async () => {
     try {
