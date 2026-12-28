@@ -10,3 +10,6 @@
 **/*-new-key.json
 **/feli-food-backup-*.json
 **/*backup*.json
+
+# Protect local project backups
+/backups/

@@ -1683,6 +1683,71 @@
     </a>
 </p>
   </footer>
+<!-- RESTAURANT MENU MANAGEMENT -->
+<section id="menuManagementSection"
+         style="display:none; max-width:900px; margin:30px auto; padding:20px;">
+
+    <h2>🍔 Manage Your Food</h2>
+    <p>View all the food items in your restaurant.</p>
+
+    <button onclick="window.loadManagerFoods()"
+            style="padding:12px 18px; margin:15px 0;">
+        🔄 Refresh Menu
+    </button>
+
+    <button onclick="
+        document.getElementById('menuManagementSection').style.display='none';
+        document.getElementById('addFoodSection').style.display='block';
+    "
+    style="padding:12px 18px; margin:15px 5px;">
+        ➕ Add New Food
+    </button>
+
+    <div id="managerFoodsList">
+        Loading your menu...
+    </div>
+</section>
+
+<!-- EDIT FOOD FORM -->
+<section id="editFoodSection"
+         style="display:none; max-width:600px; margin:25px auto; padding:20px; background:white; border-radius:12px;">
+
+    <h2>✏️ Edit Food</h2>
+
+    <input type="hidden" id="editFoodId">
+
+    <input type="text" id="editFoodName"
+           placeholder="Food name"
+           style="width:100%;padding:12px;margin:8px 0;">
+
+    <input type="number" id="editFoodPrice"
+           placeholder="Price (GHS)" min="0.01" step="0.01"
+           style="width:100%;padding:12px;margin:8px 0;">
+
+    <input type="text" id="editFoodCategory"
+           placeholder="Food category"
+           style="width:100%;padding:12px;margin:8px 0;">
+
+    <textarea id="editFoodDescription"
+              placeholder="Food description"
+              style="width:100%;padding:12px;margin:8px 0;min-height:90px;"></textarea>
+
+    <input type="text" id="editFoodExtras"
+           placeholder="Food extras (optional)"
+           style="width:100%;padding:12px;margin:8px 0;">
+
+    <button type="button" onclick="window.saveManagerFood()"
+            style="padding:12px 18px;background:#16833b;color:white;border:none;border-radius:6px;">
+        💾 Save Changes
+    </button>
+
+    <button type="button"
+            onclick="document.getElementById('editFoodSection').style.display='none';"
+            style="padding:12px 18px;margin-left:5px;">
+        Cancel
+    </button>
+</section>
+<!-- END EDIT FOOD FORM -->
 
 <!-- ADD FOOD SECTION -->
 <section id="addFoodSection" style="padding:30px; max-width:600px; margin:auto;">
@@ -1747,37 +1812,325 @@
 </section>
   <!-- JAVASCRIPT -->
   <script>
-window.showManagerMenu = function() {
-  document.getElementById("ordersDashboard").style.display = "none";
-    const addFoodSection = document.getElementById("addFoodSection");
+    window.FELI_API_BASE_URL =
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1"
+        ? "http://127.0.0.1:3000"
+        : location.hostname === "testing.felifoodgh.com"
+            ? "https://feli-food-testing-api.onrender.com"
+            : "https://feli-food.onrender.com";
+window.showManagerMenu = async function() {
+    document.getElementById("ordersDashboard").style.display = "none";
+    document.getElementById("addFoodSection").style.display = "none";
 
-    if (addFoodSection) {
-        addFoodSection.style.display = "block";
-        addFoodSection.scrollIntoView({
-            behavior: "smooth",
-            block: "start"
-        });
+    const section = document.getElementById("menuManagementSection");
+
+    section.style.display = "block";
+    section.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+
+    await window.loadManagerFoods();
+};
+
+window.loadManagerFoods = async function () {
+    const container = document.getElementById("managerFoodsList");
+
+    const restaurant = window.currentRestaurant;
+    const user = window.restaurantAuth?.currentUser;
+
+    if (!user || !restaurant?.id) {
+        container.textContent = "Please sign in as a restaurant owner first.";
+        return;
     }
-}
+
+    container.textContent = "Loading your food items...";
+
+    try {
+        const foods = await window.getMenuFoodsFromFirebase(
+            restaurant.name,
+            restaurant.id
+        );
+
+        container.replaceChildren();
+
+        if (!foods.length) {
+            container.textContent = "You haven't added any food items yet.";
+            return;
+        }
+
+        foods.forEach(food => {
+            const card = document.createElement("div");
+
+            card.style.cssText =
+                "background:white;padding:15px;margin:15px 0;" +
+                "border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.1);";
+
+            if (food.imageUrl || food.image) {
+                const image = document.createElement("img");
+                image.src = food.imageUrl || food.image;
+                image.alt = food.name || "Food";
+                image.style.cssText =
+                    "width:100%;max-width:250px;height:160px;" +
+                    "object-fit:cover;border-radius:8px;";
+
+                card.appendChild(image);
+            }
+
+            const name = document.createElement("h3");
+            name.textContent = food.name || "Unnamed food";
+
+            const price = document.createElement("p");
+            price.textContent =
+                "Price: GHS " + Number(food.price || 0).toFixed(2);
+
+            const category = document.createElement("p");
+            category.textContent = "Category: " + (food.category || "Not specified");
+
+            const description = document.createElement("p");
+            description.textContent = food.description || "";
+
+           const editButton = document.createElement("button");
+
+editButton.textContent = "✏️ Edit Food";
+editButton.style.cssText =
+    "padding:10px 16px;margin-top:12px;" +
+    "background:#ff8c00;color:white;border:none;" +
+    "border-radius:6px;cursor:pointer;";
+
+editButton.addEventListener("click", () => {
+    window.editManagerFood(food);
+});
+
+const deleteButton = document.createElement("button");
+
+deleteButton.textContent = "🗑️ Delete Food";
+deleteButton.style.cssText =
+    "padding:10px 16px;margin:12px 8px;" +
+    "background:#dc2626;color:white;border:none;" +
+    "border-radius:6px;cursor:pointer;";
+
+deleteButton.addEventListener("click", () => {
+    window.deleteManagerFood(food);
+});
+
+card.append(
+    name,
+    price,
+    category,
+    description,
+    editButton,
+    deleteButton
+);
+            container.appendChild(card);
+        });
+
+    } catch (error) {
+        console.error("Menu loading error:", error);
+        container.textContent =
+            "Could not load your menu. Please try again.";
+    }
+};
+
+window.editManagerFood = function (food) {
+    const restaurant = window.currentRestaurant;
+    const user = window.restaurantAuth?.currentUser;
+
+    if (!user || !restaurant?.id) {
+        alert("Please sign in as a restaurant owner.");
+        return;
+    }
+
+    // Only allow editing food belonging to this restaurant.
+    if (food.restaurantId !== restaurant.id) {
+        alert("You cannot edit food belonging to another restaurant.");
+        return;
+    }
+
+    document.getElementById("editFoodId").value = food.id || "";
+    document.getElementById("editFoodName").value = food.name || "";
+    document.getElementById("editFoodPrice").value = food.price ?? "";
+    document.getElementById("editFoodCategory").value = food.category || "";
+    document.getElementById("editFoodDescription").value = food.description || "";
+    document.getElementById("editFoodExtras").value = food.extras || "";
+
+    document.getElementById("editFoodSection").style.display = "block";
+
+    document.getElementById("editFoodSection").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+};
+
+let savingManagerFood = false;
+
+window.saveManagerFood = async function () {
+    const restaurant = window.currentRestaurant;
+    const user = window.restaurantAuth?.currentUser;
+
+    const foodId = document.getElementById("editFoodId").value.trim();
+    const name = document.getElementById("editFoodName").value.trim();
+    const price = Number(document.getElementById("editFoodPrice").value);
+    const category = document.getElementById("editFoodCategory").value.trim();
+    const description = document.getElementById("editFoodDescription").value.trim();
+    const extras = document.getElementById("editFoodExtras").value.trim();
+
+    if (!user || !restaurant?.id) {
+        alert("Please sign in as a restaurant owner.");
+        return;
+    }
+
+    if (!foodId) {
+        alert("Food item not found. Please reopen the edit form.");
+        return;
+    }
+
+    if (!name || !Number.isFinite(price) || price <= 0 || !category) {
+        alert("Enter a food name, valid price and category.");
+        return;
+    }
+
+    if (savingManagerFood) return;
+    savingManagerFood = true;
+
+    try {
+        const foodRef = window.doc(
+            window.restaurantDb,
+            "restaurants",
+            restaurant.id,
+            "menu",
+            foodId
+        );
+
+        // Confirm this food belongs to the signed-in restaurant.
+        const foodSnapshot = await window.getDoc(foodRef);
+
+        if (!foodSnapshot.exists()) {
+            throw new Error("This food item no longer exists.");
+        }
+
+        if (foodSnapshot.data().restaurantId !== restaurant.id) {
+            throw new Error("You cannot edit another restaurant's food.");
+        }
+
+        await window.updateDoc(foodRef, {
+            name,
+            price,
+            category,
+            description,
+            extras
+        });
+
+        alert("Food updated successfully!");
+
+        document.getElementById("editFoodSection").style.display = "none";
+
+        await window.loadManagerFoods();
+
+    } catch (error) {
+        console.error("Food update error:", error);
+        alert(error.message || "Could not update food. Please try again.");
+    } finally {
+        savingManagerFood = false;
+    }
+};
+
+let deletingManagerFood = false;
+
+window.deleteManagerFood = async function (food) {
+    const restaurant = window.currentRestaurant;
+    const user = window.restaurantAuth?.currentUser;
+
+    if (!user || !restaurant?.id) {
+        alert("Please sign in as a restaurant owner.");
+        return;
+    }
+
+    if (!food?.id) {
+        alert("Food item ID is missing.");
+        return;
+    }
+
+    if (deletingManagerFood) return;
+
+    const confirmed = confirm(
+        `Are you sure you want to delete "${food.name}"? This cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    deletingManagerFood = true;
+
+    try {
+        const foodRef = window.doc(
+            window.restaurantDb,
+            "restaurants",
+            restaurant.id,
+            "menu",
+            food.id
+        );
+
+        const foodSnapshot = await window.getDoc(foodRef);
+
+        if (!foodSnapshot.exists()) {
+            throw new Error("This food item no longer exists.");
+        }
+
+        if (foodSnapshot.data().restaurantId !== restaurant.id) {
+            throw new Error("You cannot delete another restaurant's food.");
+        }
+
+        await window.deleteDoc(foodRef);
+
+        alert("Food deleted successfully!");
+
+        await window.loadManagerFoods();
+
+    } catch (error) {
+        console.error("Food deletion error:", error);
+        alert(error.message || "Could not delete food. Please try again.");
+    } finally {
+        deletingManagerFood = false;
+    }
+};
+
     /* =========================
        CART
     ========================= */
 
     let cart = [];
 
-function addToCart(restaurant, food, price, restaurantId, menuItemId = "", selectedExtras = []) {
-
-    const alreadyInCart = cart.some(item =>
-        item.restaurant === restaurant &&
-        item.food === food
+try {
+    const savedCart = JSON.parse(
+        localStorage.getItem("feliCustomerCart") || "[]"
     );
 
-    if (alreadyInCart) {
-        alert(food + " is already in your cart! 🛒");
+    if (Array.isArray(savedCart)) {
+        cart = savedCart;
+    }
+} catch (error) {
+    console.error("Could not restore saved cart:", error);
+    cart = [];
+}
+
+function addToCart(
+    restaurant,
+    food,
+    price,
+    restaurantId,
+    menuItemId = "",
+    selectedExtras = [],
+    quantity = 1
+) {
+    quantity = Number(quantity);
+
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 50) {
+        alert("Invalid food quantity.");
         return;
     }
 
-    // Allow only one restaurant per order
+    // Allow only one restaurant per order.
     if (
         cart.length > 0 &&
         cart.some(item => item.restaurantId !== restaurantId)
@@ -1790,27 +2143,63 @@ function addToCart(restaurant, food, price, restaurantId, menuItemId = "", selec
         return;
     }
 
-    cart.push({
-    restaurant: restaurant,
-    restaurantId: restaurantId,
-    food: food,
-    price: price,
-    menuItemId: menuItemId,
-    selectedExtras: selectedExtras
-});
-    updateCart();
+    const extrasKey = JSON.stringify(
+        selectedExtras.map(extra => extra.name).sort()
+    );
 
+    const existingItem = cart.find(item =>
+        item.restaurantId === restaurantId &&
+        item.menuItemId === menuItemId &&
+        item.food === food &&
+        JSON.stringify(
+            (item.selectedExtras || []).map(extra => extra.name).sort()
+        ) === extrasKey
+    );
+
+    if (existingItem) {
+        if (existingItem.quantity + quantity > 50) {
+            alert("Maximum quantity is 50 per food item.");
+            return;
+        }
+
+        existingItem.quantity += quantity;
+    } else {
+        cart.push({
+            restaurant,
+            restaurantId,
+            food,
+            price,
+            menuItemId,
+            selectedExtras,
+            quantity
+        });
+    }
+
+    updateCart();
     alert(food + " added to your cart! 🛒");
 }
 function updateCart() {
-
     const cartCount = document.getElementById("cartCount");
     const cartItems = document.getElementById("cartItems");
     const cartTotal = document.getElementById("cartTotal");
 
-    if (!cartCount || !cartItems || !cartTotal) return;
+// Always save the cart before updating the display.
+try {
+    localStorage.setItem(
+        "feliCustomerCart",
+        JSON.stringify(cart)
+    );
+} catch (error) {
+    console.error("Cart saving failed:", error);
+}
 
-    cartCount.textContent = cart.length;
+if (!cartCount || !cartItems || !cartTotal) return;
+    const totalQuantity = cart.reduce(
+        (sum, item) => sum + Number(item.quantity || 1),
+        0
+    );
+
+    cartCount.textContent = totalQuantity;
 
     if (cart.length === 0) {
         cartItems.innerHTML =
@@ -1825,15 +2214,21 @@ function updateCart() {
     let total = 0;
 
     cart.forEach((item, index) => {
+        const quantity = Number(item.quantity || 1);
+        const itemTotal = Number(item.price) * quantity;
 
-        total += item.price;
+        total += itemTotal;
 
         cartItems.innerHTML += `
             <div class="cart-item">
                 <strong>${item.food}</strong>
                 <span>${item.restaurant}</span>
                 <br>
-                <span>GHS ${item.price.toFixed(2)}</span>
+                <span>GHS ${Number(item.price).toFixed(2)} each</span>
+                <br>
+                <span>Quantity: ${quantity}</span>
+                <br>
+                <strong>Subtotal: GHS ${itemTotal.toFixed(2)}</strong>
                 <br>
                 <button class="remove" onclick="removeItem(${index})">
                     Remove
@@ -1844,8 +2239,6 @@ function updateCart() {
 
     cartTotal.textContent = total.toFixed(2);
 }
-
-
 function removeItem(index) {
 
     cart.splice(index, 1);
@@ -1984,6 +2377,13 @@ function closeCart() {
     });
 }
 async function placeOrder() {
+        if (
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1"
+    ) {
+        alert("Checkout is disabled during local testing. No payment has been made.");
+        return;
+    }
     const name = document.getElementById("customerName").value.trim();
     const phone = document.getElementById("customerPhone").value.trim();
     const address = document.getElementById("customerAddress").value.trim();
@@ -2047,16 +2447,6 @@ async function placeOrder() {
         });
     }
 
-    // Calculate the amount displayed in the cart.
-    const total = cart.reduce(
-        (sum, item) => sum + Number(item.price || 0),
-        0
-    );
-
-    if (!Number.isFinite(total) || total <= 0) {
-        alert("Invalid order total. Please refresh your cart.");
-        return;
-    }
 
     try {
         // Check restaurant availability.
@@ -2083,56 +2473,11 @@ async function placeOrder() {
         // Get Firebase authentication token.
         const idToken = await currentUser.getIdToken();
 
-        // Open Paystack payment.
-        const customerEmail =
-            phone.replace(/\D/g, "") + "@feli-food.com";
+       const apiBase = window.FELI_API_BASE_URL;
 
-        const paystackPop = new window.PaystackPop();
-
-        let paymentReference = "";
-
-        const paymentSuccessful = await new Promise(resolve => {
-            paystackPop.checkout({
-                key: window.PAYSTACK_PUBLIC_KEY,
-                email: customerEmail,
-                amount: Math.round(total * 100),
-                currency: "GHS",
-                phone: phone,
-
-                onSuccess: transaction => {
-                    if (!transaction?.reference) {
-                        resolve(false);
-                        return;
-                    }
-
-                    paymentReference = transaction.reference;
-                    resolve(true);
-                },
-
-                onCancel: () => {
-                    console.log("Payment cancelled.");
-                    resolve(false);
-                },
-
-                onError: error => {
-                    console.error("Paystack error:", error);
-                    resolve(false);
-                }
-            });
-        });
-
-        if (!paymentSuccessful || !paymentReference) {
-            alert(
-                "Payment was not completed.\n\n" +
-                "Your order was not placed."
-            );
-            return;
-        }
-
-        // Send the payment reference and cart to the secure backend.
-        // The backend verifies Paystack and recalculates all prices.
-        const orderResponse = await fetch(
-            "https://feli-food.onrender.com/api/orders/create-secure",
+        // Ask backend to calculate trusted prices and initialize Paystack.
+        const initializeResponse = await fetch(
+            `${apiBase}/api/orders/initialize-secure`,
             {
                 method: "POST",
                 headers: {
@@ -2141,24 +2486,92 @@ async function placeOrder() {
                 },
                 body: JSON.stringify({
                     customerName: name,
-                    phone: phone,
-                    address: address,
+                    phone,
+                    address,
                     deliveryLocation: customerLocation,
                     restaurantId: orderRestaurantId,
-                    paymentReference: paymentReference,
-
                     items: cart.map(item => ({
                         restaurantId: item.restaurantId,
                         menuItemId: item.menuItemId,
-                        restaurant: item.restaurant,
-                        food: item.food,
-
+                        quantity: item.quantity,
                         selectedExtras: (
                             item.selectedExtras || []
                         ).map(extra => ({
                             name: extra.name
                         }))
                     }))
+                })
+            }
+        );
+
+        const checkout = await initializeResponse.json();
+
+        if (
+            !initializeResponse.ok ||
+            !checkout.success ||
+            !checkout.checkoutId ||
+            !checkout.accessCode
+        ) {
+            alert(
+                checkout.message ||
+                "Could not initialize payment. Please try again."
+            );
+            return;
+        }
+
+        const checkoutId = checkout.checkoutId;
+
+        // Open the backend-initialized Paystack transaction.
+        const paystackPop = new window.PaystackPop();
+
+        const paymentReference = await new Promise(resolve => {
+            paystackPop.resumeTransaction(
+                checkout.accessCode,
+                {
+                   onSuccess: transaction => {
+    console.log("Paystack success response:", transaction);
+
+    const reference =
+        typeof transaction === "string"
+            ? transaction
+            : transaction?.reference;
+
+    resolve(reference || null);
+},
+
+                    onCancel: () => {
+                        console.log("Payment cancelled.");
+                        resolve(null);
+                    },
+
+                    onError: error => {
+                        console.error("Paystack error:", error);
+                        resolve(null);
+                    }
+                }
+            );
+        });
+
+        if (!paymentReference) {
+            alert(
+                "Payment was not completed or could not be confirmed.\n\n" +
+                "Your checkout has not been confirmed as an order."
+            );
+            return;
+        }
+
+        // Ask backend to verify payment and create the order.
+        const orderResponse = await fetch(
+            `${apiBase}/api/orders/confirm-checkout`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${idToken}`
+                },
+                body: JSON.stringify({
+                    checkoutId,
+                    paymentReference
                 })
             }
         );
@@ -2170,17 +2583,18 @@ async function placeOrder() {
             !result.success ||
             !result.orderId
         ) {
-            console.error("Secure order creation failed:", result);
+            console.error("Secure checkout confirmation failed:", result);
 
             alert(
                 result.message ||
-                "Payment was received, but your order could not be confirmed. Please contact Feli Food support before trying again."
+                "Payment may have been received, but your order could not be confirmed. Please contact Feli Food support before trying again. Do not pay again."
             );
 
             return;
         }
 
-        // Build the customer's local order record using backend results.
+        // Continue with the existing local order record below.
+
         const order = {
             firebaseId: result.orderId,
 
@@ -2205,7 +2619,7 @@ async function placeOrder() {
                 : [],
 
             total: result.total,
-            commissionRate: 0.05,
+            commissionRate: result.commissionRate,
             commissionAmount: result.commissionAmount,
             restaurantAmount: result.restaurantAmount,
 
@@ -2217,8 +2631,8 @@ async function placeOrder() {
         // Create delivery verification code.
         try {
             const codeResponse = await fetch(
-                "https://feli-food.onrender.com/api/delivery/create-code",
-                {
+               `${apiBase}/api/delivery/create-code`,
+     {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -2282,8 +2696,11 @@ async function placeOrder() {
             "Thank you, " + name + "!"
         );
 
-        cart = [];
-        updateCart();
+       cart = [];
+
+localStorage.removeItem("feliCustomerCart");
+
+updateCart();
 
         document.getElementById("checkoutForm").style.display = "none";
         document.getElementById("customerName").value = "";
@@ -2506,7 +2923,7 @@ window.recoverFeliDeliveryCode = async function(orderId) {
     if (!orderId) return;
     try {
         const token = await customer.getIdToken();
-        const response = await fetch("https://feli-food.onrender.com/api/delivery/recover-code", {
+       const response = await fetch(`${window.FELI_API_BASE_URL}/api/delivery/recover-code`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
             body: JSON.stringify({ orderId })
@@ -2915,7 +3332,7 @@ async function startRestaurantRegistration() {
 
     try {
         const response = await fetch(
-            "https://feli-food.onrender.com/api/auth/send-email-otp",
+         `${window.FELI_API_BASE_URL}/api/auth/send-email-otp`,
             {
                 method: "POST",
                 headers: {
@@ -2973,7 +3390,7 @@ async function verifyEmailOTP() {
 
     try {
         const response = await fetch(
-            "https://feli-food.onrender.com/api/auth/verify-email-otp",
+           `${window.FELI_API_BASE_URL}/api/auth/verify-email-otp`,
             {
                 method: "POST",
                 headers: {
@@ -3008,7 +3425,51 @@ async function verifyEmailOTP() {
             "❌ Could not verify OTP. Please try again.";
     }
 }
+// RESEND RESTAURANT EMAIL OTP
+window.resendEmailOTP = async function() {
+    const email = document
+        .getElementById("restaurantOwnerEmail")
+        .value
+        .trim();
 
+    const message = document.getElementById("otpMessage");
+
+    if (!email) {
+        message.textContent = "Please enter your email first.";
+        return;
+    }
+
+    try {
+        message.textContent = "Sending a new code...";
+
+        const response = await fetch(
+            `${window.FELI_API_BASE_URL}/api/auth/send-email-otp`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    email: email,
+                    role: "restaurant"
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.status) {
+            throw new Error(data.message || "Could not resend OTP.");
+        }
+
+        document.getElementById("otpInput").value = "";
+        message.textContent = "✅ A new verification code has been sent.";
+
+    } catch (error) {
+        console.error("Restaurant OTP resend error:", error);
+        message.textContent = "❌ " + error.message;
+    }
+};
     function toggleRestaurantPayoutFields() {
     const method = document.getElementById("restaurantPayoutMethod").value;
     document.getElementById("restaurantMobileMoneyFields").style.display = method === "Mobile Money" ? "block" : "none";
@@ -3136,6 +3597,17 @@ console.log("Image name:", imageFile.name);
   }
 }
 
+const payoutDetails = {
+    payoutMethod: payoutMethod || "",
+    mobileMoneyNetwork: mobileMoneyNetwork || "",
+    mobileMoneyNumber: mobileMoneyNumber || "",
+    mobileMoneyName: mobileMoneyName || "",
+    bankName: bankName || "",
+    accountName: accountName || "",
+    accountNumber: accountNumber || "",
+    paystackSubaccountCode: paystackSubaccountCode
+};
+
 const newRestaurant = {
     name: restaurantName,
     owner: ownerName,
@@ -3144,14 +3616,6 @@ const newRestaurant = {
     location: location,
     description: description,
     image: image,
-    payoutMethod: payoutMethod || "",
-    mobileMoneyNetwork: mobileMoneyNetwork || "",
-    mobileMoneyNumber: mobileMoneyNumber || "",
-    mobileMoneyName: mobileMoneyName || "",
-    bankName: bankName || "",
-    accountName: accountName || "",
-    accountNumber: accountNumber || "",
-    paystackSubaccountCode: paystackSubaccountCode,
     status: "Pending Approval",
     approved: false,
     createdAt: new Date().toISOString()
@@ -3163,7 +3627,7 @@ const newRestaurant = {
         return;
     }
 
-    const restaurantId = await window.saveRestaurantToFirebase(newRestaurant);
+    const restaurantId = await window.saveRestaurantToFirebase(newRestaurant, payoutDetails);
 
     if (!restaurantId) {
         alert("Restaurant was not saved to Firebase. Please try again.");
@@ -3184,7 +3648,7 @@ try {
     const idToken = await currentOwner.getIdToken();
 
     const notificationResponse = await fetch(
-        "https://feli-food.onrender.com/api/restaurants/registration-notification",
+       `${window.FELI_API_BASE_URL}/api/restaurants/registration-notification`,
         {
             method: "POST",
             headers: {
@@ -3957,16 +4421,15 @@ selectedExtras.push({
         const total =
             (Number(foodPrice) + extraTotal) * quantity;
 
-        for (let i = 0; i < quantity; i++) {
-    addToCart(
+       addToCart(
     restaurant,
     foodName,
     Number(foodPrice) + extraTotal,
     restaurantId,
     menuItemId,
-    selectedExtras
+    selectedExtras,
+    quantity
 );
-        }
 
         modal.remove();
 
@@ -4083,6 +4546,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js";
 import {
   getAuth,
+  connectAuthEmulator,
 createUserWithEmailAndPassword,
 signInWithEmailAndPassword,
 sendPasswordResetEmail,
@@ -4092,7 +4556,23 @@ signOut,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 window.createUserWithEmailAndPassword = createUserWithEmailAndPassword;
 window.signInWithEmailAndPassword = signInWithEmailAndPassword;
-import { getFirestore, collection, getDocs, getDoc, addDoc, setDoc, doc, updateDoc, runTransaction, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import {
+  getFirestore,
+  connectFirestoreEmulator,
+  collection,
+  getDocs,
+  getDoc,
+  addDoc,
+  setDoc,
+  doc,
+  updateDoc,
+  deleteDoc,
+  runTransaction,
+  writeBatch,
+  onSnapshot,
+  query,
+  where
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import {
   getStorage,
   ref,
@@ -4102,22 +4582,47 @@ import {
 window.addDoc = addDoc;
 window.getDoc = getDoc;
 window.doc = doc;
+window.updateDoc = updateDoc;
+window.deleteDoc = deleteDoc;
   // TODO: Add SDKs for Firebase products that you want to use
   // https://firebase.google.com/docs/web/setup#available-libraries
+// Firebase configuration
+const isLocalEmulator =
+  location.hostname === "127.0.0.1" ||
+  location.hostname === "localhost";
 
-  // Your web app's Firebase configuration
-  const firebaseConfig = {
-    apiKey: "AIzaSyASId2lvEXuucygOz1ETx60OyHvKFiQNqw",
-    authDomain: "feli-food.firebaseapp.com",
-    projectId: "feli-food",
-    storageBucket: "feli-food.firebasestorage.app",
-    messagingSenderId: "132325587813",
-    appId: "1:132325587813:web:12b60e962263afa49c7f8c"
-  };
+const isTesting =
+  location.hostname === "testing.felifoodgh.com";
+const API_BASE_URL = isLocalEmulator
+  ? "http://127.0.0.1:3000"
+  : isTesting
+    ? "https://feli-food-testing-api.onrender.com"
+    : "https://feli-food.onrender.com";
+const firebaseConfig = isTesting
+  ? {
+      apiKey: "AIzaSyB8P2EdB_ZSTXYgY-KVZYdjkFgEd8q2r7o",
+      authDomain: "feli-food-testing.firebaseapp.com",
+      projectId: "feli-food-testing",
+      storageBucket: "feli-food-testing.firebasestorage.app",
+      messagingSenderId: "716683463178",
+      appId: "1:716683463178:web:292ff7ea2eb7f488702df3"
+    }
+  : {
+      apiKey: "AIzaSyASId2lvEXuucygOz1ETx60OyHvKFiQNqw",
+      authDomain: "feli-food.firebaseapp.com",
+      projectId: isLocalEmulator ? "demo-feli-food" : "feli-food",
+      storageBucket: "feli-food.firebasestorage.app",
+      messagingSenderId: "132325587813",
+      appId: "1:132325587813:web:12b60e962263afa49c7f8c"
+    };
 window.PAYSTACK_PUBLIC_KEY ="pk_test_687f2c5b348d615c8dfaa2f5394cc6249879e64f";
   // Initialize Firebase
   const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+if (isLocalEmulator) {
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  console.log("Firestore connected to LOCAL emulator.");
+}
 // FELI FOOD PUSH NOTIFICATIONS
 let feliMessaging = null;
 
@@ -4135,8 +4640,11 @@ async function setupFeliMessaging() {
   }
 }
 
-setupFeliMessaging();
-
+if (!isLocalEmulator && !isTesting) {
+  setupFeliMessaging();
+} else {
+  console.log("Push notifications disabled in testing/emulator mode.");
+}
 const savedRestaurant = localStorage.getItem("feliCurrentRestaurant");
 
 window.currentRestaurant = savedRestaurant
@@ -4149,7 +4657,13 @@ const restaurantAuthApp = initializeApp(
 
 const restaurantAuth = getAuth(restaurantAuthApp);
 window.restaurantAuth = restaurantAuth;
+if (isLocalEmulator) {
+  connectAuthEmulator(restaurantAuth, "http://127.0.0.1:9099");
+}
 const restaurantDb = getFirestore(restaurantAuthApp);
+if (isLocalEmulator) {
+  connectFirestoreEmulator(restaurantDb, "127.0.0.1", 8080);
+}
 window.restaurantDb = restaurantDb; // Expose restaurant Firestore for shared order-loading functions.
 // ==========================================
 // FELI FOOD RIDER AUTHENTICATION
@@ -4161,9 +4675,14 @@ const riderAuthApp = initializeApp(
 );
 
 const riderAuth = getAuth(riderAuthApp);
-
+if (isLocalEmulator) {
+  connectAuthEmulator(riderAuth, "http://127.0.0.1:9099");
+}
 window.riderAuth = riderAuth;
 const riderDb = getFirestore(riderAuthApp);
+if (isLocalEmulator) {
+  connectFirestoreEmulator(riderDb, "127.0.0.1", 8080);
+}
 // ==========================================
 // FELI FOOD RIDER REGISTRATION
 // ==========================================
@@ -4215,7 +4734,7 @@ const vehicleRegistrationNumber = document.getElementById("riderVehicleRegistrat
     message.textContent = "Sending verification code...";
 
     const response = await fetch(
-      "https://feli-food.onrender.com/api/auth/send-email-otp",
+     `${API_BASE_URL}/api/auth/send-email-otp`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4274,7 +4793,7 @@ window.verifyRiderEmailOTP = async function() {
     message.textContent = "Verifying code...";
 
     const response = await fetch(
-      "https://feli-food.onrender.com/api/auth/verify-email-otp",
+      `${API_BASE_URL}/api/auth/verify-email-otp`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4365,7 +4884,7 @@ window.resendRiderEmailOTP = async function() {
     message.textContent = "Sending a new code...";
 
     const response = await fetch(
-      "https://feli-food.onrender.com/api/auth/send-email-otp",
+     `${window.FELI_API_BASE_URL}/api/auth/send-email-otp`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4561,7 +5080,7 @@ try {
     const idToken = await user.getIdToken();
 
     const notificationResponse = await fetch(
-        "https://feli-food.onrender.com/api/orders/status-notification",
+       `${window.FELI_API_BASE_URL}/api/orders/status-notification`,
         {
             method: "POST",
             headers: {
@@ -4597,14 +5116,24 @@ window.feliStorage = storage;
 
 window.saveReviewToFirebase = async function(reviewData) {
     try {
-        let reviewRef;
+        const user = auth.currentUser;
 
-        if (reviewData.orderId) {
-            // Keep one review per order
-            reviewRef = doc(
+        if (!user) {
+            throw new Error("Please sign in before submitting a review.");
+        }
+
+        const secureReviewData = {
+    ...reviewData,
+    customer: user.displayName || "Customer",
+    customerId: user.uid,
+    createdAt: reviewData.createdAt || new Date().toISOString()
+};
+
+        if (secureReviewData.orderId) {
+            const reviewRef = doc(
                 db,
                 "reviews",
-                String(reviewData.orderId)
+                String(secureReviewData.orderId)
             );
 
             const existingReview = await getDoc(reviewRef);
@@ -4614,30 +5143,23 @@ window.saveReviewToFirebase = async function(reviewData) {
                 return false;
             }
 
-            await setDoc(reviewRef, {
-                ...reviewData,
-                createdAt: reviewData.createdAt || new Date().toISOString()
-            });
-        } else {
-            // Allow restaurant reviews without an order ID
-            const { addDoc, collection } = await import(
-                "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js"
-            );
+            await setDoc(reviewRef, secureReviewData);
 
-            await addDoc(collection(db, "reviews"), {
-                ...reviewData,
-                createdAt: reviewData.createdAt || new Date().toISOString()
-            });
+        } else {
+            await addDoc(
+                collection(db, "reviews"),
+                secureReviewData
+            );
         }
 
         return true;
+
     } catch (error) {
         console.error("Firebase review save error:", error);
-        alert("❌ Could not save review to Firebase: " + error.message);
+        alert("❌ Could not save review: " + error.message);
         return false;
     }
 };
-
 window.submitReview = async function(
   restaurantName,
   foodName,
@@ -4829,6 +5351,11 @@ if (!saved) {
     }
 };
 const auth = getAuth(app);
+if (isLocalEmulator) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099");
+  console.log("Authentication connected to LOCAL emulator.");
+}
+window.feliTestAuth = auth;
 window.feliAuth = auth;
 window.sendFeliAdminVerification = async function () {
     const user = auth.currentUser;
@@ -5079,7 +5606,7 @@ window.signUpCustomer = async function() {
         message.textContent = "Sending verification code...";
 
         const response = await fetch(
-            "https://feli-food.onrender.com/api/auth/send-email-otp",
+           `${window.FELI_API_BASE_URL}/api/auth/send-email-otp`,
             {
                 method: "POST",
                 headers: {
@@ -5134,7 +5661,7 @@ window.verifyCustomerEmailOTP = async function() {
         otpMessage.textContent = "Verifying code...";
 
         const response = await fetch(
-            "https://feli-food.onrender.com/api/auth/verify-email-otp",
+          `${window.FELI_API_BASE_URL}/api/auth/verify-email-otp`,
             {
                 method: "POST",
                 headers: {
@@ -5185,7 +5712,7 @@ window.resendCustomerEmailOTP = async function() {
         otpMessage.textContent = "Sending a new code...";
 
         const response = await fetch(
-            "https://feli-food.onrender.com/api/auth/send-email-otp",
+           `${window.FELI_API_BASE_URL}/api/auth/send-email-otp`,
             {
                 method: "POST",
                 headers: {
@@ -5611,7 +6138,7 @@ snapshot.forEach((doc) => {
     };
 
     // Only approved, open restaurants appear in the customer storefront.
-    if (restaurant.status !== "Open") return;
+   if (restaurant.approved !== true || restaurant.status !== "Open") return;
 
     const key = String(restaurant.name || "")
         .trim()
@@ -5622,13 +6149,9 @@ snapshot.forEach((doc) => {
     const existingRestaurant = uniqueRestaurants.get(key);
 
 if (existingRestaurant) {
-    // Keep the version that has the Paystack subaccount
-    if (
-        existingRestaurant.paystackSubaccountCode &&
-        !restaurant.paystackSubaccountCode
-    ) {
-        return;
-    }
+    // Keep the first restaurant with this name.
+    // Customer storefronts do not use private payout information.
+    return;
 }
 
 uniqueRestaurants.set(key, restaurant);
@@ -5650,24 +6173,32 @@ uniqueRestaurants.forEach((restaurant) => {
         console.error("Error loading restaurants:", error);
     }
 };
-  window.saveRestaurantToFirebase = async function (restaurant) {
+window.saveRestaurantToFirebase = async function (restaurant, payoutDetails = {}) {
     try {
-    const restaurantRef = await addDoc(
-    collection(restaurantDb, "restaurants"),
-    restaurant
-);
+        const restaurantRef = doc(collection(restaurantDb, "restaurants"));
+        const privateRef = doc(restaurantDb, "restaurantPrivate", restaurantRef.id);
 
-        console.log(
-            "Restaurant saved to Firebase:",
-            restaurantRef.id,
-            restaurant
-        );
+        const batch = writeBatch(restaurantDb);
+
+        batch.set(restaurantRef, restaurant);
+
+        batch.set(privateRef, {
+            restaurantId: restaurantRef.id,
+            ownerUid: restaurant.ownerUid,
+            ...payoutDetails,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        });
+
+        await batch.commit();
+
+        console.log("Restaurant and private payout record saved:", restaurantRef.id);
 
         return restaurantRef.id;
 
     } catch (error) {
-        console.error("Firebase save error:", error);
-        alert("Could not save restaurant to Firebase.");
+        console.error("Restaurant registration save error:", error);
+        alert("Could not save restaurant registration. Please try again.");
         return null;
     }
 };
@@ -6138,9 +6669,9 @@ window.toggleRiderAvailability = async function() {
 if (newAvailability) {
     window.listenForRiderOrders();
 } else {
-    if (riderOrdersListener) {
-        riderOrdersListener();
-        riderOrdersListener = null;
+    if (riderOrdersRefreshTimer) {
+        clearInterval(riderOrdersRefreshTimer);
+        riderOrdersRefreshTimer = null;
     }
 
     document.getElementById("riderAvailableOrders").innerHTML =
@@ -6254,7 +6785,7 @@ window.saveRiderProfile = async function() {
 window.hideRiderProfile = function() {
     document.getElementById("riderProfilePanel").style.display = "none";
 };
-let riderOrdersListener = null;
+let riderOrdersRefreshTimer = null;
 
 window.listenForRiderOrders = function () {
     const user = riderAuth.currentUser;
@@ -6265,60 +6796,83 @@ window.listenForRiderOrders = function () {
 
     if (!riderOrdersDiv) return;
 
-    if (riderOrdersListener) {
-        riderOrdersListener();
+    if (riderOrdersRefreshTimer) {
+        clearInterval(riderOrdersRefreshTimer);
     }
 
-    const ordersQuery = query(
-        collection(riderDb, "orders"),
-        where("status", "==", "Ready")
-    );
+    async function loadAvailableOrders() {
+        try {
+            const idToken = await user.getIdToken();
 
-    riderOrdersListener = onSnapshot(ordersQuery, (snapshot) => {
-        riderOrdersDiv.innerHTML = "";
+            const response = await fetch(
+                `${window.FELI_API_BASE_URL}/api/rider/available-orders`,
+                {
+                    headers: {
+                        "Authorization": `Bearer ${idToken}`
+                    }
+                }
+            );
 
-        const availableOrders = snapshot.docs.filter(orderDoc => {
-            const order = orderDoc.data();
+            const result = await response.json();
 
-            return !order.riderId &&
-                (!order.deliveryStatus || order.deliveryStatus === "Unassigned");
-        });
+            if (!response.ok || !result.success) {
+                throw new Error(result.message || "Could not load deliveries.");
+            }
 
-        if (availableOrders.length === 0) {
-            riderOrdersDiv.innerHTML =
-                "<p>No delivery orders available yet.</p>";
-            return;
+            riderOrdersDiv.innerHTML = "";
+
+            if (!result.orders || result.orders.length === 0) {
+                riderOrdersDiv.textContent = "No delivery orders available yet.";
+                return;
+            }
+
+            result.orders.forEach(order => {
+                const card = document.createElement("div");
+
+                card.style.border = "1px solid #ddd";
+                card.style.padding = "15px";
+                card.style.margin = "10px 0";
+                card.style.borderRadius = "10px";
+
+                const title = document.createElement("h3");
+                title.textContent = `Order #${order.orderNumber || order.orderId}`;
+
+                const restaurant = document.createElement("p");
+                restaurant.textContent = `Restaurant: ${order.restaurant || "Restaurant"}`;
+
+                const items = document.createElement("p");
+                items.textContent = "Items: " + (order.items || [])
+                    .map(item => `${item.food} x${item.quantity}`)
+                    .join(", ");
+
+                const total = document.createElement("p");
+                total.textContent = `Order total: GH₵${Number(order.total || 0).toFixed(2)}`;
+
+                const button = document.createElement("button");
+                button.textContent = "Accept Delivery";
+
+                button.addEventListener("click", () => {
+                    window.acceptRiderOrder(order.orderId);
+                });
+
+                card.append(title, restaurant, items, total, button);
+
+                riderOrdersDiv.appendChild(card);
+            });
+
+        } catch (error) {
+            console.error("Rider available orders error:", error);
+            riderOrdersDiv.textContent =
+                "Could not load deliveries. Please try again.";
         }
+    }
 
-        availableOrders.forEach(orderDoc => {
-            const order = orderDoc.data();
+    loadAvailableOrders();
 
-            const card = document.createElement("div");
-            card.style.border = "1px solid #ddd";
-            card.style.padding = "15px";
-            card.style.margin = "10px 0";
-            card.style.borderRadius = "10px";
-
-            card.innerHTML = `
-                <h3>Order #${order.orderNumber || orderDoc.id}</h3>
-                <p>Customer: ${order.customerName || "Customer"}</p>
-                <p>Delivery address: ${order.address || "Not provided"}</p>
-                <p>Order total: GH₵${Number(order.total || 0).toFixed(2)}</p>
-                <button onclick="window.acceptRiderOrder('${orderDoc.id}')">
-                    Accept Delivery
-                </button>
-            `;
-
-            riderOrdersDiv.appendChild(card);
-        });
-    }, (error) => {
-        console.error("Rider orders error:", error);
-        riderOrdersDiv.innerHTML =
-            "<p>Could not load deliveries. Please try again.</p>";
-    });
+    // Refresh available deliveries every 15 seconds.
+    riderOrdersRefreshTimer = setInterval(loadAvailableOrders, 15000);
 };
-
-let riderActiveOrdersListener = null;
+let riderActiveOrdersRefreshTimer = null;
 
 window.listenForRiderActiveOrders = function () {
     const user = riderAuth.currentUser;
@@ -6329,37 +6883,37 @@ window.listenForRiderActiveOrders = function () {
 
     if (!activeOrdersDiv) return;
 
-    if (riderActiveOrdersListener) {
-        riderActiveOrdersListener();
+    if (riderActiveOrdersRefreshTimer) {
+        clearInterval(riderActiveOrdersRefreshTimer);
     }
 
-    const activeOrdersQuery = query(
-        collection(riderDb, "orders"),
-        where("riderId", "==", user.uid)
-    );
+    async function loadActiveOrders() {
+        try {
+            const idToken = await user.getIdToken();
 
-    riderActiveOrdersListener = onSnapshot(
-        activeOrdersQuery,
-        (snapshot) => {
+            const response = await fetch(
+               `${window.FELI_API_BASE_URL}/api/rider/active-orders`,
+                {
+                    headers: {
+                        "Authorization": `Bearer ${idToken}`
+                    }
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(result.message || "Could not load active deliveries.");
+            }
+
             activeOrdersDiv.innerHTML = "";
 
-            const activeOrders = snapshot.docs.filter(orderDoc => {
-                const order = orderDoc.data();
-
-                return order.deliveryStatus !== "Delivered"
-                    && order.status !== "Delivered"
-                    && order.status !== "Completed";
-            });
-
-            if (activeOrders.length === 0) {
-                activeOrdersDiv.innerHTML =
-                    "<p>No active deliveries yet.</p>";
+            if (!result.orders || result.orders.length === 0) {
+                activeOrdersDiv.textContent = "No active deliveries yet.";
                 return;
             }
 
-            activeOrders.forEach(orderDoc => {
-                const order = orderDoc.data();
-
+            result.orders.forEach(order => {
                 const card = document.createElement("div");
 
                 card.style.border = "1px solid #ddd";
@@ -6367,37 +6921,63 @@ window.listenForRiderActiveOrders = function () {
                 card.style.margin = "10px 0";
                 card.style.borderRadius = "10px";
 
-             card.innerHTML = `
-    <h3>Order #${order.orderNumber || orderDoc.id}</h3>
-    <p>Customer: ${order.customerName || "Customer"}</p>
-    <p>Delivery address: ${order.address || "Not provided"}</p>
-    <p>Total: GHC${Number(order.total || 0).toFixed(2)}</p>
-    <p>Delivery status: ${order.deliveryStatus || "Accepted"}</p>
+                const title = document.createElement("h3");
+                title.textContent = `Order #${order.orderNumber || order.orderId}`;
 
-   ${
-  order.deliveryStatus === "Accepted" && !order.riderArrivedAt
-    ? `<button onclick="window.markRiderArrived('${orderDoc.id}')">
-        📍 I've Arrived – Send Code
-       </button>`
-    : order.deliveryStatus === "Accepted" && order.riderArrivedAt
-      ? `<button onclick="window.completeRiderOrder('${orderDoc.id}')">
-          🔐 Verify Customer Code
-        </button>`
-      : ""
-}
-`;
+                const customer = document.createElement("p");
+                customer.textContent = `Customer: ${order.customerName}`;
+
+                const phone = document.createElement("p");
+                phone.textContent = `Phone: ${order.phone}`;
+
+                const address = document.createElement("p");
+                address.textContent = `Delivery address: ${order.address}`;
+
+                const total = document.createElement("p");
+                total.textContent = `Total: GH₵${Number(order.total || 0).toFixed(2)}`;
+
+                const status = document.createElement("p");
+                status.textContent = `Delivery status: ${order.deliveryStatus}`;
+
+                card.append(title, customer, phone, address, total, status);
+
+                if (order.deliveryStatus === "Accepted" && !order.riderArrivedAt) {
+                    const arrivedButton = document.createElement("button");
+
+                    arrivedButton.textContent = "📍 I've Arrived – Send Code";
+                    arrivedButton.addEventListener("click", () => {
+                        window.markRiderArrived(order.orderId);
+                    });
+
+                    card.appendChild(arrivedButton);
+
+                } else if (order.deliveryStatus === "Accepted" && order.riderArrivedAt) {
+                    const verifyButton = document.createElement("button");
+
+                    verifyButton.textContent = "🔐 Verify Customer Code";
+                    verifyButton.addEventListener("click", () => {
+                        window.completeRiderOrder(order.orderId);
+                    });
+
+                    card.appendChild(verifyButton);
+                }
+
                 activeOrdersDiv.appendChild(card);
             });
-        },
-        (error) => {
-            console.error("Active deliveries error:", error);
 
-            activeOrdersDiv.innerHTML =
-                "<p>Could not load active deliveries.</p>";
+        } catch (error) {
+            console.error("Rider active deliveries error:", error);
+
+            activeOrdersDiv.textContent =
+                "Could not load active deliveries. Please try again.";
         }
-    );
-};
+    }
 
+    loadActiveOrders();
+
+    // Refresh active deliveries every 10 seconds.
+    riderActiveOrdersRefreshTimer = setInterval(loadActiveOrders, 10000);
+};
 window.acceptRiderOrder = async function(orderId) {
     const user = riderAuth.currentUser;
 
@@ -6407,39 +6987,25 @@ window.acceptRiderOrder = async function(orderId) {
     }
 
     try {
-        const riderRef = doc(riderDb, "riders", user.uid);
-        const orderRef = doc(riderDb, "orders", orderId);
+        const idToken = await user.getIdToken();
 
-        await runTransaction(riderDb, async (transaction) => {
-            const riderSnap = await transaction.get(riderRef);
-            const orderSnap = await transaction.get(orderRef);
-
-            if (!riderSnap.exists()) {
-                throw new Error("Rider account not found.");
+        const response = await fetch(
+            `${window.FELI_API_BASE_URL}/api/rider/accept-order`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${idToken}`
+                },
+                body: JSON.stringify({ orderId })
             }
+        );
 
-            if (!orderSnap.exists()) {
-                throw new Error("This order no longer exists.");
-            }
+        const result = await response.json();
 
-            const rider = riderSnap.data();
-            const order = orderSnap.data();
-
-            if (rider.status !== "Approved" || rider.availability !== true) {
-                throw new Error("You must be an approved, online rider.");
-            }
-
-            if (order.status !== "Ready" || order.riderId) {
-                throw new Error("Sorry, another rider may have accepted this order.");
-            }
-
-            transaction.update(orderRef, {
-                riderId: user.uid,
-                riderName: rider.name || "Rider",
-                riderPhone: rider.phone || "",
-                deliveryStatus: "Accepted"
-            });
-        });
+        if (!response.ok || !result.success) {
+            throw new Error(result.message || "Could not accept delivery.");
+        }
 
         alert("Delivery accepted successfully!");
 
@@ -6465,7 +7031,7 @@ window.markRiderArrived = async function(orderId) {
     const idToken = await user.getIdToken();
 
     const response = await fetch(
-      "https://feli-food.onrender.com/api/delivery/arrived",
+     `${window.FELI_API_BASE_URL}/api/delivery/arrived`,
       {
         method: "POST",
         headers: {
@@ -6509,8 +7075,7 @@ window.completeRiderOrder = async function(orderId) {
 
     try {
         const idToken = await user.getIdToken();
-        const response = await fetch("https://feli-food.onrender.com/api/delivery/verify-code", {
-            method: "POST",
+        const response = await fetch(`${window.FELI_API_BASE_URL}/api/delivery/verify-code`, {  method: "POST",
             headers: {
                 "Content-Type": "application/json",
                 "Authorization": `Bearer ${idToken}`
@@ -6881,6 +7446,28 @@ window.adminShowRestaurants = async function () {
         if (!area) return;
 
         const docs = snapshot.docs;
+
+        const restaurantRows = await Promise.all(
+            docs.map(async (restaurantDoc) => {
+                const r = restaurantDoc.data();
+                const privateSnapshot = await getDoc(
+                    doc(db, "restaurantPrivate", restaurantDoc.id)
+                );
+
+                const privateData = privateSnapshot.exists()
+                    ? privateSnapshot.data()
+                    : {};
+
+                // Temporary fallback for existing restaurants awaiting migration.
+                const payout = {
+                    ...r,
+                    ...privateData
+                };
+
+                return { restaurantDoc, r, payout };
+            })
+        );
+
         let tableHTML = `
             <h3>🏪 Restaurants</h3>
             <div style="overflow-x:auto;width:100%;">
@@ -6892,18 +7479,17 @@ window.adminShowRestaurants = async function () {
         if (!docs.length) {
             tableHTML += `<tr><td colspan="9" style="padding:20px;">No restaurants found.</td></tr>`;
         } else {
-            docs.forEach(restaurantDoc => {
-                const r = restaurantDoc.data();
+            restaurantRows.forEach(({ restaurantDoc, r, payout }) => {
                 const status = r.status || "Open";
-                const payoutDetails = r.payoutMethod === "Mobile Money"
-                    ? [r.mobileMoneyNetwork, r.mobileMoneyNumber, r.mobileMoneyName].filter(Boolean).join(" — ")
-                    : r.payoutMethod === "Bank Transfer"
-                        ? [r.bankName, r.accountNumber, r.accountName].filter(Boolean).join(" — ")
+                const payoutDetails = payout.payoutMethod === "Mobile Money"
+                    ? [payout.mobileMoneyNetwork, payout.mobileMoneyNumber, payout.mobileMoneyName].filter(Boolean).join(" — ")
+                    : payout.payoutMethod === "Bank Transfer"
+                        ? [payout.bankName, payout.accountNumber, payout.accountName].filter(Boolean).join(" — ")
                         : "—";
                 const action = status === "Pending Approval"
                     ? `<button type="button" onclick="window.approveRestaurant('${restaurantDoc.id}')" style="background:#16803c;color:white;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;">Approve</button>`
                     : status === "Open" ? "Approved" : "—";
-                const cells = [r.name || "Unnamed", r.owner || r.ownerName || "—", r.phone || "—", r.location || "—", status, r.payoutMethod || "Not provided", payoutDetails || "Details missing", r.paystackSubaccountCode ? "Connected" : "Not connected", action];
+                const cells = [r.name || "Unnamed", r.owner || r.ownerName || "—", r.phone || "—", r.location || "—", status, payout.payoutMethod || "Not provided", payoutDetails || "Details missing", payout.paystackSubaccountCode ? "Connected" : "Not connected", action];
                 tableHTML += `<tr>${cells.map((value, i) => `<td style="padding:12px;border-bottom:1px solid #eee;">${i === 8 ? value : adminEscapeHTML(value)}</td>`).join("")}</tr>`;
             });
         }
@@ -7045,7 +7631,7 @@ if (!user) throw new Error("Please log in again.");
 const token = await user.getIdToken();
 
 const rateResponse = await fetch(
-    "https://feli-food.onrender.com/api/admin/commission",
+   `${window.FELI_API_BASE_URL}/api/admin/commission`,
     {
         headers: {
             "Authorization": `Bearer ${token}`
@@ -7206,7 +7792,7 @@ window.adminSaveCommissionRate = async function () {
         const token = await user.getIdToken();
 
         const response = await fetch(
-            "https://feli-food.onrender.com/api/admin/commission",
+            `${window.FELI_API_BASE_URL}/api/admin/commission`,
             {
                 method: "PUT",
                 headers: {
@@ -7240,11 +7826,19 @@ window.adminShowPayments = async function () {
     adminShowLoading("Payments & Restaurant Payouts");
 
     try {
-        const snapshot = await getDocs(collection(db, "orders"));
-        const payoutSnapshot = await getDocs(
-  collection(db, "restaurantPayouts")
-);
+       const [snapshot, payoutSnapshot, restaurantsSnapshot] =
+  await Promise.all([
+    getDocs(collection(db, "orders")),
+    getDocs(collection(db, "restaurantPayouts")),
+    getDocs(collection(db, "restaurants"))
+  ]);
 
+const restaurantNames = new Map(
+  restaurantsSnapshot.docs.map(doc => [
+    doc.id,
+    doc.data().name || "Unknown Restaurant"
+  ])
+);
 const existingPayouts = payoutSnapshot.docs.map(doc => ({
   id: doc.id,
   ...doc.data()
@@ -7274,25 +7868,48 @@ const existingPayouts = payoutSnapshot.docs.map(doc => ({
             if (String(o.paymentStatus || "").toLowerCase() !== "paid") {
                 return;
             }
+    const excludedStatuses = ["cancelled", "canceled", "refunded"];
 
-            const restaurantName =
+    if (
+        excludedStatuses.includes(String(o.status || "").toLowerCase()) ||
+        excludedStatuses.includes(String(o.deliveryStatus || "").toLowerCase())
+    ) {
+        return;
+    }
+           const restaurantName =
     o.restaurantName ||
     o.restaurant ||
     o.items?.[0]?.restaurant ||
+    restaurantNames.get(
+        String(o.restaurantId || "").trim()
+    ) ||
     "Unknown Restaurant";
+const primaryRestaurantId = String(o.restaurantId || "").trim();
 
-const restaurantId =
-    o.restaurantId ||
-    o.restaurantIds?.[0] ||
-    restaurantName;
+const restaurantIds = Array.isArray(o.restaurantIds)
+    ? [...new Set(o.restaurantIds.map(id => String(id).trim()).filter(Boolean))]
+    : [];
 
-const payoutKey = String(restaurantId);
+const singleRestaurantMatch =
+    primaryRestaurantId &&
+    (
+        restaurantIds.length === 0 ||
+        (restaurantIds.length === 1 && restaurantIds[0] === primaryRestaurantId)
+    );
 
+const legacySingleRestaurantMatch =
+    !primaryRestaurantId && restaurantIds.length === 1;
+
+if (!singleRestaurantMatch && !legacySingleRestaurantMatch) {
+    return;
+}
+
+const restaurantId = primaryRestaurantId || restaurantIds[0];
+const payoutKey = restaurantId;
             const total = Number(o.total) || 0;
-
-            const savedRate = Number(o.commissionRate);
-            const rate = Number.isFinite(savedRate) ? savedRate : 0.05;
-
+const rate = o.commissionRate != null
+    ? Number(o.commissionRate)
+    : 0.05;
             const commission = o.commissionAmount != null
                 ? Number(o.commissionAmount)
                 : Number((total * rate).toFixed(2));
@@ -7322,15 +7939,20 @@ const payoutKey = String(restaurantId);
 const payoutRows = Object.entries(restaurantTotals).map(
   ([name, data]) => {
 
-    const restaurantPayouts = existingPayouts.filter(
-      payout => String(payout.restaurantId) === String(data.restaurantId)
-    );
+   const restaurantPayouts = existingPayouts.filter(
+  payout =>
+    String(payout.restaurantId) === String(data.restaurantId) &&
+    String(payout.status || "").toLowerCase() === "paid"
+);
+const totalPaidCents = restaurantPayouts.reduce(
+    (sum, payout) => {
+        const amount = Number(payout.amount || 0);
+        return sum + Math.round(amount * 100);
+    },
+    0
+);
 
-    const totalPaid = restaurantPayouts.reduce(
-      (sum, payout) => sum + Number(payout.amount || 0),
-      0
-    );
-
+const totalPaid = totalPaidCents / 100;
     const outstanding = Math.max(0, data.earnings - totalPaid);
 
     let payoutStatus = "Not Paid";
@@ -7570,25 +8192,49 @@ document.getElementById("recordPayoutBtn")
         "Amount exceeds the outstanding balance.";
       return;
     }
+const isLocalPayoutTest =
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1";
 
-    if (!confirm(
-      "Have you already sent this money to the restaurant?"
-    )) {
-      return;
-    }
+const confirmationMessage = isLocalPayoutTest
+  ? "Record this SIMULATED local payout? No real money will be transferred."
+  : "Have you already sent this money to the restaurant?";
 
-    try {
-      await addDoc(collection(db, "restaurantPayouts"), {
-        restaurantId: restaurantId,
-        restaurantName: restaurant.restaurantName,
-        amount: amount,
-        paymentMethod: paymentMethod,
-        transactionReference: transactionReference,
-        paidAt: new Date().toISOString(),
-        recordedBy: auth.currentUser.email,
-        status: "Paid"
-      });
+if (!confirm(confirmationMessage)) {
+  return;
+}
+  try {
+     const user = auth.currentUser;
 
+if (!user) {
+  throw new Error("Please log in again.");
+}
+
+const idToken = await user.getIdToken();
+
+const response = await fetch(
+  `${window.FELI_API_BASE_URL}/api/admin/restaurant-payouts`,
+  {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`
+    },
+    body: JSON.stringify({
+      restaurantId,
+      restaurantName: restaurant.restaurantName,
+      amount,
+      paymentMethod,
+      transactionReference
+    })
+  }
+);
+
+const result = await response.json();
+
+if (!response.ok || !result.success) {
+  throw new Error(result.message || "Could not record payout.");
+}
       alert("Restaurant payout recorded successfully!");
 
       window.adminShowPayments();
@@ -7880,7 +8526,7 @@ window.adminSendNotification = async function () {
         const idToken = await user.getIdToken();
 
         const response = await fetch(
-            "https://feli-food.onrender.com/api/admin/notifications/send",
+            `${window.FELI_API_BASE_URL}/api/admin/notifications/send`,
             {
                 method: "POST",
                 headers: {
@@ -8167,7 +8813,10 @@ window.adminSendNotification = async function () {
 
 </style>
 <script>
-  if ("serviceWorker" in navigator) {
+  if (
+    "serviceWorker" in navigator &&
+    location.hostname !== "testing.felifoodgh.com"
+) {
   window.addEventListener("load", async () => {
     try {
       const registration =
